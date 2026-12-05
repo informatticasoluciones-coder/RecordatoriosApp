@@ -1,0 +1,8 @@
+# Archivo de ejemplo: copiar estas variables en local.properties (no subir contraseñas reales al repositorio)
+BASE_API_URL=https://jsonplaceholder.typicode.com/
+
+# Configuración de firma release (se completa al generar el keystore en el Paso 5)
+RELEASE_STORE_FILE=keystore/recordatorios-release.jks
+RELEASE_STORE_PASSWORD=TU_CLAVE_KEYSTORE
+RELEASE_KEY_ALIAS=recordatorios_key
+RELEASE_KEY_PASSWORD=TU_CLAVE_ALIAS

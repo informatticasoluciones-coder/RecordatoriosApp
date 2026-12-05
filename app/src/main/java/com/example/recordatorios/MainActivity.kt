@@ -3,119 +3,111 @@ package com.example.recordatorios
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Card
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
+import androidx.activity.viewModels
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.Surface
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.dp
-import com.example.recordatorios.ui.theme.RecordatoriosTheme
+import androidx.navigation.NavType
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import com.example.recordatorios.data.local.AppDatabase
+import com.example.recordatorios.data.preferences.PreferencesRepository
+import com.example.recordatorios.data.remote.FirebaseAuthService
+import com.example.recordatorios.data.remote.FirestoreReminderService
+import com.example.recordatorios.data.repository.LocalFirstReminderRepository
 
 class MainActivity : ComponentActivity() {
+
+    private val viewModel: ReminderViewModel by viewModels {
+        val database = AppDatabase.getInstance(applicationContext)
+        val firestoreService = FirestoreReminderService()
+        val authService = FirebaseAuthService()
+        val repository = LocalFirstReminderRepository(
+            reminderDao = database.reminderDao(),
+            firestoreService = firestoreService
+        )
+        val preferencesRepository = PreferencesRepository(applicationContext)
+        ReminderViewModelFactory(repository, preferencesRepository, authService)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
         setContent {
-            RecordatoriosTheme {
-                PantallaRecordatorios()
-            }
-        }
-    }
-}
+            val userPrefs by viewModel.userPreferences.collectAsState()
+            val authState by viewModel.authState.collectAsState()
+            val colorScheme = if (userPrefs.isDarkMode) darkColorScheme() else lightColorScheme()
 
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun PantallaRecordatorios() {
-    var filtro by remember { mutableStateOf<Prioridad?>(null) }
-    val lista = filtro?.let { DatosSimulados.porPrioridad(it) } ?: DatosSimulados.recordatorios
-
-    Scaffold(
-        topBar = { TopAppBar(title = { Text("Mis recordatorios") }) }
-    ) { padding ->
-        Column(Modifier.padding(padding)) {
-            Row(
-                Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                FilterChip(
-                    selected = filtro == null,
-                    onClick = { filtro = null },
-                    label = { Text("Todos") }
-                )
-                Prioridad.entries.forEach { p ->
-                    FilterChip(
-                        selected = filtro == p,
-                        onClick = { filtro = p },
-                        label = { Text(p.etiqueta) }
-                    )
+            MaterialTheme(colorScheme = colorScheme) {
+                Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    color = MaterialTheme.colorScheme.background
+                ) {
+                    if (authState.user == null) {
+                        PantallaAuth(viewModel = viewModel)
+                    } else {
+                        NavegacionApp(viewModel = viewModel)
+                    }
                 }
             }
-            LazyColumn(
-                contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                items(lista, key = { it.id }) { TarjetaRecordatorio(it) }
-            }
         }
     }
 }
 
 @Composable
-fun TarjetaRecordatorio(r: Recordatorio) {
-    val color = DatosSimulados.colorPorCategoria[r.categoria] ?: Color.Gray
-    Card(Modifier.fillMaxWidth()) {
-        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier
-                    .size(12.dp)
-                    .clip(CircleShape)
-                    .background(color)
+fun NavegacionApp(viewModel: ReminderViewModel) {
+    val navController = rememberNavController()
+
+    NavHost(navController = navController, startDestination = "listado") {
+
+        // Destino 1: Listado inicial
+        composable("listado") {
+            PantallaListado(
+                viewModel = viewModel,
+                onCrearRecordatorio = { navController.navigate("creacion") },
+                onRecordatorioClick = { id ->
+                    navController.navigate("detalle/$id")
+                },
+                onIrAConfiguracion = { navController.navigate("configuracion") }
             )
-            Spacer(Modifier.width(12.dp))
-            Column {
-                Text(r.titulo, style = MaterialTheme.typography.titleMedium)
-                Text("Categoría: ${r.categoria.nombre}", style = MaterialTheme.typography.bodyMedium)
-                Text("Prioridad: ${r.prioridad.etiqueta}", style = MaterialTheme.typography.bodyMedium)
-                Text("Estado: ${r.estado.texto()}", style = MaterialTheme.typography.bodyMedium)
-                r.fechaLimite?.let {
-                    Text("Vence: $it", style = MaterialTheme.typography.bodySmall)
-                }
-            }
         }
-    }
-}
 
-@Preview(showBackground = true)
-@Composable
-fun PantallaRecordatoriosPreview() {
-    RecordatoriosTheme {
-        PantallaRecordatorios()
+        // Destino 2: Creación de un recordatorio
+        composable("creacion") {
+            PantallaCreacion(
+                viewModel = viewModel,
+                onVolver = { navController.popBackStack() },
+                onGuardarExitoso = { navController.popBackStack() }
+            )
+        }
+
+        // Destino 3: Detalle del registro (recibe el ID String como argumento)
+        composable(
+            route = "detalle/{recordatorioId}",
+            arguments = listOf(navArgument("recordatorioId") { type = NavType.StringType })
+        ) { backStackEntry ->
+            val recordatorioId = backStackEntry.arguments?.getString("recordatorioId") ?: ""
+
+            PantallaDetalle(
+                recordatorioId = recordatorioId,
+                viewModel = viewModel,
+                onVolver = { navController.popBackStack() }
+            )
+        }
+
+        // Destino 4: Configuración de preferencias (DataStore)
+        composable("configuracion") {
+            PantallaConfiguracion(
+                viewModel = viewModel,
+                onVolver = { navController.popBackStack() }
+            )
+        }
     }
 }
